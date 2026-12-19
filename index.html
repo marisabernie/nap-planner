@@ -118,6 +118,8 @@ section{padding:26px 0 6px}
     <label class="f"><span>Naps per day</span><input id="s_naps" type="number" inputmode="numeric" min="0" max="8" step="1"></label>
     <label class="f"><span>Typical nap length <em>(min) · <b id="h_nap"></b></em></span><input id="s_napLen" type="number" inputmode="numeric" min="10" max="300" step="5"></label>
     <label class="f"><span>Usual wake-up time</span><input id="s_wake" type="time"></label>
+    <label class="f"><span>Feed after waking</span><select id="s_feedWake"><option value="off">Off</option><option value="morning">Morning wake-up only</option><option value="all">After every wake-up (morning and naps)</option></select></label>
+    <label class="f"><span>Minutes after waking <em>(0 = right away)</em></span><input id="s_feedAfter" type="number" inputmode="numeric" min="0" max="120" step="5"></label>
     <label class="chk"><input id="s_feedOn" type="checkbox"> Plan feeds before naps</label>
     <label class="f"><span>Feed this long before each nap <em>(min)</em></span><input id="s_feedLead" type="number" inputmode="numeric" min="0" max="180" step="5"></label>
   </div>
@@ -163,7 +165,7 @@ section{padding:26px 0 6px}
 <script>
 {
 const $=i=>document.getElementById(i);
-const DEF={ww:90,extra:15,naps:3,napLen:60,wake:420,feedOn:true,feedLead:30,setup:false,adj:[0,0,0,0,0,0,0,0]};
+const DEF={ww:90,extra:15,naps:3,napLen:60,wake:420,feedOn:true,feedLead:30,feedWake:'morning',feedAfter:0,setup:false,adj:[0,0,0,0,0,0,0,0]};
 const LS='napplanner.v1';
 let S={...DEF},days={},view=ymd(new Date()),status='',cur=null;
 function num(v){if(v===null||v===undefined||v==='')return null;const n=+v;return Number.isFinite(n)?n:null}
@@ -175,8 +177,8 @@ function fmt(m){m=wrapM(m);let h=Math.floor(m/60);const mm=m%60,ap=h<12?'am':'pm
 function dur(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),r=m%60;return h?(r?h+'h '+r+'m':h+'h'):r+'m'}
 function toHM(m){m=wrapM(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function fromHM(s){const a=/^(\d{1,2}):(\d{2})/.exec(s||'');return a?(+a[1])*60+(+a[2]):null}
-function cleanS(o){o=o||{};const r={...DEF};for(const k in DEF){if(k==='adj')continue;if(typeof DEF[k]==='boolean'){if(typeof o[k]==='boolean')r[k]=o[k]}else{const v=num(o[k]);if(v!=null)r[k]=v}}
-  const c=(v,a,b)=>Math.min(b,Math.max(a,Math.round(v)));r.ww=c(r.ww,10,600);r.extra=c(r.extra,-60,180);r.adj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.adj)?o.adj[i]:0)??0,-120,120));r.naps=c(r.naps,0,8);r.napLen=c(r.napLen,10,300);r.feedLead=c(r.feedLead,0,180);r.wake=c(r.wake,0,1439);return r}
+function cleanS(o){o=o||{};const r={...DEF};for(const k in DEF){if(k==='adj')continue;if(typeof DEF[k]==='string'){if(['off','morning','all'].includes(o[k]))r[k]=o[k];continue}if(typeof DEF[k]==='boolean'){if(typeof o[k]==='boolean')r[k]=o[k]}else{const v=num(o[k]);if(v!=null)r[k]=v}}
+  const c=(v,a,b)=>Math.min(b,Math.max(a,Math.round(v)));r.ww=c(r.ww,10,600);r.extra=c(r.extra,-60,180);r.adj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.adj)?o.adj[i]:0)??0,-120,120));r.naps=c(r.naps,0,8);r.napLen=c(r.napLen,10,300);r.feedLead=c(r.feedLead,0,180);r.feedAfter=c(r.feedAfter,0,120);r.wake=c(r.wake,0,1439);return r}
 function cleanD(o,k){o=o||{};
   const naps=(Array.isArray(o.naps)?o.naps:[]).map(n=>({s:num(n&&n.s),e:num(n&&n.e)})).filter(n=>n.s!=null).sort((a,b)=>a.s-b.s);
   const feeds=(Array.isArray(o.feeds)?o.feeds:[]).map(num).filter(v=>v!=null).sort((a,b)=>a-b);
@@ -203,11 +205,17 @@ function plan(d,isT,now,past){
   const bed=c+win(d,0,true);
   const bedOver=isT&&first&&!naps.some(x=>x.st==='now')&&bed<now;
   return{wake,wakeDone:d.wake!=null,naps,bed,bedFrom:c,bedOver,bedCustom:d.ww.bed!=null}}
-function feedPlan(d,p,past){if(!S.feedOn||past)return[];const out=[];
-  const tg=p.naps.filter(n=>n.st==='plan').map(n=>({t:n.s,from:n.from,lbl:'nap '+(n.i+1)}));
-  if(!p.naps.some(n=>n.st==='now')||true)tg.push({t:p.bed,from:p.bedFrom,lbl:'bedtime'});
-  for(const g of tg){const fed=d.feeds.some(f=>f>=g.from-20&&f<=g.t);if(!fed)out.push({t:Math.max(g.t-S.feedLead,g.from),lbl:g.lbl})}
-  return out}
+function feedPlan(d,p,past){if(past)return[];const pl=[];
+  if(S.feedWake!=='off')pl.push({t:p.wake+S.feedAfter,sm:S.feedAfter?`${dur(S.feedAfter)} after waking up`:'After waking up',lbl:'after waking up'});
+  if(S.feedWake==='all')p.naps.forEach(n=>pl.push({t:n.e+S.feedAfter,sm:`After nap ${n.i+1}`,lbl:`after nap ${n.i+1}`}));
+  if(S.feedOn){p.naps.filter(n=>n.st==='plan').forEach(n=>pl.push({t:Math.max(n.s-S.feedLead,n.from),sm:`${dur(S.feedLead)} before nap ${n.i+1}`,lbl:`before nap ${n.i+1}`}));
+    pl.push({t:Math.max(p.bed-S.feedLead,p.bedFrom),sm:`${dur(S.feedLead)} before bedtime`,lbl:'before bedtime'})}
+  pl.sort((a,b)=>a.t-b.t);
+  const out=[];for(const x of pl){const prev=out[out.length-1];if(prev&&x.t-prev.t<20)continue;out.push(x)}
+  /* each logged feed checks off only the one planned feed closest to it (within 30 min); later planned feeds stay */
+  const used=new Set();
+  for(const f of d.feeds){let best=-1,bd=31;out.forEach((x,k)=>{const dd=Math.abs(x.t-f);if(!used.has(k)&&dd<bd){bd=dd;best=k}});if(best>=0)used.add(best)}
+  return out.filter((x,k)=>!used.has(k))}
 
 function render(){
   const now=nowMin(),T=ymd(new Date()),isT=view===T,past=view<T,d=getDay(view),p=plan(d,isT,now,past),fp=feedPlan(d,p,past);
@@ -228,7 +236,7 @@ function hero(d,p,fp,isT,now){let k='',b='',s='',f='',bar=null,adjH='',adjK='',a
       if(late){b='Now';s=`The wake window ended ${dur(now-pl)} ago`;bar=1}
       else{b='in '+dur(tgt-now);bar=(now-from)/Math.max(1,tgt-from);
         s=(p.wakeDone||d.naps.length)?`Awake ${dur(Math.max(0,now-from))} of ${dur(tgt-from)}${nx?'':' (last window)'}`:`Planned from a ${fmt(S.wake)} wake-up. Tap “Woke up” when baby’s up.`}
-      const nf=fp.find(x=>x.t>=now-30);if(nf)f=`Feed around ${fmt(nf.t)}, before ${nf.lbl}`;
+      const nf=fp.find(x=>x.t>=now-30);if(nf)f=`Feed around ${fmt(nf.t)}, ${nf.lbl}`;
       const key=nx?String(nx.i):'bed',w=pl-from,cu=nx?nx.custom:p.bedCustom;
       adjH=`<span>This wake window: <b>${dur(w)}</b>${cu?' (changed for today)':''}</span><button type="button" data-w="-5" aria-label="5 minutes shorter">−5m</button><button type="button" data-w="5" aria-label="5 minutes longer">+5m</button>${cu?'<button type="button" data-w="0">Reset</button>':''}`;adjK=key;adjCur=w}}
   $('kick').textContent=k;$('big').textContent=b;$('sub').textContent=s;$('feedline').textContent=f;$('feedline').hidden=!f;
@@ -243,7 +251,7 @@ function acts(d,p,isT){const on=p.naps.find(n=>n.st==='now');let h='';
 function timeline(d,p,fp,isT,now,past){const R=[];
   if(p.wakeDone||!past)R.push({t:p.wake,c:'wake',st:p.wakeDone?'done':'plan',a:'wake',b:p.wakeDone?'Woke up':'Wake-up',sm:p.wakeDone?'Start of the day':'Planned. Tap to log the real time'});
   d.feeds.forEach((f,j)=>R.push({t:f,c:'feed',st:'done',a:'feed:'+j,b:'Fed',sm:''}));
-  fp.forEach(x=>R.push({t:x.t,c:'feed',st:'plan',a:'pf:'+Math.round(x.t),b:'Feed',sm:`${dur(S.feedLead)} before ${x.lbl}`}));
+  fp.forEach(x=>R.push({t:x.t,c:'feed',st:'plan',a:'pf:'+Math.round(x.t),b:'Feed',sm:x.sm}));
   p.naps.forEach(n=>{let sm;
     if(n.st==='now')sm=`Asleep since ${fmt(n.s)} · ${dur(now-n.s)} so far`;
     else if(n.over)sm=`Window ended at ${fmt(n.plan)}. Put down when ready`;
@@ -256,7 +264,7 @@ function timeline(d,p,fp,isT,now,past){const R=[];
 
 const SF=['ww','naps','napLen','feedLead'];
 function settingsVals(){for(const k of SF){const el=$('s_'+k);if(document.activeElement!==el)el.value=S[k]}
-  const w=$('s_wake');if(document.activeElement!==w)w.value=toHM(S.wake);$('s_feedOn').checked=S.feedOn;$('s_feedLead').disabled=!S.feedOn;
+  const w=$('s_wake');if(document.activeElement!==w)w.value=toHM(S.wake);$('s_feedOn').checked=S.feedOn;{const fw=$('s_feedWake');if(document.activeElement!==fw)fw.value=S.feedWake;const fa=$('s_feedAfter');if(document.activeElement!==fa)fa.value=S.feedAfter;fa.disabled=S.feedWake==='off'}$('s_feedLead').disabled=!S.feedOn;
   $('h_ww').textContent=dur(S.ww);$('h_nap').textContent=dur(S.napLen);
   const ord=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
   const rows=[];for(let i=0;i<S.naps;i++)rows.push({k:String(i),l:`${ord(i+1)} window`,sub:i===0?'Wake-up → nap 1':`Nap ${i} → nap ${i+1}`,o:S.adj[i]||0});
@@ -307,7 +315,7 @@ $('sh').addEventListener('click',e=>{if(e.target===$('sh'))closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSheet()});
 
 $('sets').addEventListener('change',e=>{const id=e.target.id||'';if(!id.startsWith('s_'))return;const k=id.slice(2);
-  if(k==='wake'){const v=fromHM(e.target.value);if(v!=null)S.wake=v}else if(k==='feedOn')S.feedOn=e.target.checked;else{const v=num(e.target.value);if(v!=null)S[k]=v}
+  if(k==='wake'){const v=fromHM(e.target.value);if(v!=null)S.wake=v}else if(k==='feedOn')S.feedOn=e.target.checked;else if(k==='feedWake')S.feedWake=e.target.value;else{const v=num(e.target.value);if(v!=null)S[k]=v}
   S=cleanS({...S,setup:true});saveS();render()});
 
 $('chips').innerHTML=[45,60,75,90,120,150,180].map(m=>`<button type="button" data-m="${m}">${dur(m)}</button>`).join('');
