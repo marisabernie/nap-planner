@@ -43,6 +43,7 @@ section{padding:26px 0 6px}
 .meter i{display:block;height:100%;width:0;background:var(--acc);border-radius:99px;transition:width .4s}
 #sub{margin:12px 0 0;color:#eadcf0}
 #feedline{margin:6px 0 0;color:#ffd2c4;font-weight:700}
+#sleepline{margin:6px 0 0;color:#d9c8f0;font-weight:700}
 .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .adj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0;color:#eadcf0}
 .adj span{flex:1 1 160px}
@@ -53,7 +54,7 @@ section{padding:26px 0 6px}
 <header class="top"><div class="wrap">
   <div class="bar1"><h1>Nap planner</h1>
     <div class="nav"><button id="prev" aria-label="Previous day">‹</button><span id="dlab">Today</span><button id="nextd" aria-label="Next day">›</button></div></div>
-  <div class="hero"><p id="kick">Loading…</p><p id="big"></p><div class="meter" id="meter"><i id="fill"></i></div><p id="sub"></p><p id="feedline" hidden></p><div class="adj" id="adj" hidden></div></div>
+  <div class="hero"><p id="kick">Loading…</p><p id="big"></p><div class="meter" id="meter"><i id="fill"></i></div><p id="sub"></p><p id="feedline" hidden></p><p id="sleepline" hidden></p><div class="adj" id="adj" hidden></div></div>
   <div class="acts" id="acts"></div>
 </div></header>
 
@@ -111,6 +112,23 @@ section{padding:26px 0 6px}
 </div></section>
 
 <style>
+#note{width:100%;min-height:96px;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--card);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;resize:vertical}
+.hr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;text-align:left;background:none;color:var(--ink);border-radius:0;border-bottom:1px solid var(--line);padding:12px 2px;font-weight:400}
+.hr b{font-size:16px}.hr .hs{font-weight:800;color:var(--sleep);text-align:right}
+.hr small{grid-column:1/-1;color:var(--mute);font-size:14px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hr.on{background:var(--lil);border-radius:12px;padding-inline:8px}
+</style>
+<section><div class="wrap">
+  <h2 id="notetitle">Notes for today</h2>
+  <textarea id="note" placeholder="Anything worth remembering: teething, an outing, a rough night…" aria-labelledby="notetitle" maxlength="2000"></textarea>
+  <p class="empty" id="notemsg" style="font-size:14px;margin:6px 0 0">Saved on this phone. Notes show in History.</p>
+</div></section>
+<section><div class="wrap">
+  <h2>History</h2>
+  <div id="hist"></div>
+</div></section>
+
+<style>
 .sets{background:var(--lil);border-radius:20px;padding:20px}
 .wr{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .wr b{display:block}.wr small{color:var(--mute);font-size:14px}
@@ -124,6 +142,10 @@ section{padding:26px 0 6px}
     <label class="f"><span>Wake window <em>(min) · <b id="h_ww"></b></em></span><input id="s_ww" type="number" inputmode="numeric" min="10" max="600" step="5"></label>
     <label class="f"><span>Naps per day</span><input id="s_naps" type="number" inputmode="numeric" min="0" max="8" step="1"></label>
     <label class="f"><span>Typical nap length <em>(min) · <b id="h_nap"></b></em></span><input id="s_napLen" type="number" inputmode="numeric" min="10" max="300" step="5"></label>
+    <label class="chk"><input id="s_sleepOn" type="checkbox"> Aim for a total day sleep</label>
+    <label class="f"><span>Day sleep target <em>(min) · <b id="h_ds"></b></em></span><input id="s_daySleep" type="number" inputmode="numeric" min="30" max="600" step="5"></label>
+    <label class="f"><span>Adjust this nap to hit the target</span><select id="s_flex"></select></label>
+    <label class="f"><span>Longest a nap can be <em>(min)</em></span><input id="s_maxNap" type="number" inputmode="numeric" min="20" max="300" step="5"></label>
     <label class="f"><span>Usual wake-up time</span><input id="s_wake" type="time"></label>
     <label class="f"><span>Feed after waking</span><select id="s_feedWake"><option value="off">Off</option><option value="morning">Morning wake-up only</option><option value="all">After every wake-up (morning and naps)</option></select></label>
     <label class="f"><span>Minutes after waking <em>(0 = right away)</em></span><input id="s_feedAfter" type="number" inputmode="numeric" min="0" max="120" step="5"></label>
@@ -141,7 +163,7 @@ section{padding:26px 0 6px}
   <h3 style="margin:22px 0 4px;font-size:18px">Nap length by nap</h3>
   <p class="hint" style="margin:0 0 6px">Make specific naps longer or shorter every day, like a short last catnap.</p>
   <div id="nlens"></div>
-  <p class="hint">Unlogged naps use the typical length. Once you log a real nap, everything after it shifts to match. Wake windows are a guide, so watch for sleepy cues too.</p></div>
+  <p class="hint">Unlogged naps use the typical length (or the length needed to hit your day sleep target). Once you log a real nap, everything after it shifts to match. Wake windows are a guide, so watch for sleepy cues too.</p></div>
   <p id="status" style="padding-bottom:0"></p>
 </div></section>
 
@@ -180,7 +202,7 @@ section{padding:26px 0 6px}
 <script>
 {
 const $=i=>document.getElementById(i);
-const DEF={ww:90,extra:15,naps:3,napLen:60,wake:420,feedOn:true,feedLead:30,feedWake:'morning',feedAfter:0,fit:true,bedE:1110,bedL:1170,catnap:30,minNap:20,setup:false,adj:[0,0,0,0,0,0,0,0],nadj:[0,0,0,0,0,0,0,0]};
+const DEF={ww:90,extra:15,naps:3,napLen:60,wake:420,feedOn:true,feedLead:30,feedWake:'morning',feedAfter:0,fit:true,bedE:1110,bedL:1170,catnap:30,minNap:20,sleepOn:true,daySleep:180,flex:'1',maxNap:150,setup:false,adj:[0,0,0,0,0,0,0,0],nadj:[0,0,0,0,0,0,0,0]};
 const LS='napplanner.v1';
 let S={...DEF},days={},view=ymd(new Date()),status='',cur=null;
 function num(v){if(v===null||v===undefined||v==='')return null;const n=+v;return Number.isFinite(n)?n:null}
@@ -192,16 +214,17 @@ function fmt(m){m=wrapM(m);let h=Math.floor(m/60);const mm=m%60,ap=h<12?'am':'pm
 function dur(m){m=Math.max(0,Math.round(m));const h=Math.floor(m/60),r=m%60;return h?(r?h+'h '+r+'m':h+'h'):r+'m'}
 function toHM(m){m=wrapM(m);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function fromHM(s){const a=/^(\d{1,2}):(\d{2})/.exec(s||'');return a?(+a[1])*60+(+a[2]):null}
-function cleanS(o){o=o||{};const r={...DEF};for(const k in DEF){if(k==='adj'||k==='nadj')continue;if(typeof DEF[k]==='string'){if(['off','morning','all'].includes(o[k]))r[k]=o[k];continue}if(typeof DEF[k]==='boolean'){if(typeof o[k]==='boolean')r[k]=o[k]}else{const v=num(o[k]);if(v!=null)r[k]=v}}
-  const c=(v,a,b)=>Math.min(b,Math.max(a,Math.round(v)));r.ww=c(r.ww,10,600);r.extra=c(r.extra,-60,180);r.adj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.adj)?o.adj[i]:0)??0,-120,120));r.nadj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.nadj)?o.nadj[i]:0)??0,-240,240));r.naps=c(r.naps,0,8);r.napLen=c(r.napLen,10,300);r.feedLead=c(r.feedLead,0,180);r.feedAfter=c(r.feedAfter,0,120);r.wake=c(r.wake,0,1439);r.bedE=c(r.bedE,0,1439);r.bedL=c(r.bedL,0,1439);if(r.bedL<r.bedE)r.bedL=r.bedE;r.minNap=c(r.minNap,10,120);r.catnap=c(r.catnap,10,120);return r}
+function cleanS(o){o=o||{};const r={...DEF};for(const k in DEF){if(k==='adj'||k==='nadj')continue;if(typeof DEF[k]==='string'){const ok=k==='flex'?/^(\d|last|next|spread)$/.test(String(o[k]??'')):['off','morning','all'].includes(o[k]);if(ok)r[k]=String(o[k]);continue}if(typeof DEF[k]==='boolean'){if(typeof o[k]==='boolean')r[k]=o[k]}else{const v=num(o[k]);if(v!=null)r[k]=v}}
+  const c=(v,a,b)=>Math.min(b,Math.max(a,Math.round(v)));r.ww=c(r.ww,10,600);r.extra=c(r.extra,-60,180);r.adj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.adj)?o.adj[i]:0)??0,-120,120));r.nadj=Array.from({length:8},(_,i)=>c(num(Array.isArray(o.nadj)?o.nadj[i]:0)??0,-240,240));r.naps=c(r.naps,0,8);r.napLen=c(r.napLen,10,300);r.feedLead=c(r.feedLead,0,180);r.feedAfter=c(r.feedAfter,0,120);r.wake=c(r.wake,0,1439);r.bedE=c(r.bedE,0,1439);r.bedL=c(r.bedL,0,1439);if(r.bedL<r.bedE)r.bedL=r.bedE;r.minNap=c(r.minNap,10,120);r.daySleep=c(r.daySleep,30,600);r.maxNap=c(r.maxNap,20,300);if(r.maxNap<r.minNap)r.maxNap=r.minNap;r.catnap=c(r.catnap,10,120);return r}
 function cleanD(o,k){o=o||{};
   const naps=(Array.isArray(o.naps)?o.naps:[]).map(n=>({s:num(n&&n.s),e:num(n&&n.e)})).filter(n=>n.s!=null).sort((a,b)=>a.s-b.s);
   const feeds=(Array.isArray(o.feeds)?o.feeds:[]).map(num).filter(v=>v!=null).sort((a,b)=>a-b);
   const ww={};if(o.ww&&typeof o.ww==='object')for(const x in o.ww)if(/^(\d|bed)$/.test(x)){const v=num(o.ww[x]);if(v!=null)ww[x]=Math.min(600,Math.max(10,Math.round(v)))}
   const len={};if(o.len&&typeof o.len==='object')for(const x in o.len)if(/^\d$/.test(x)){const v=num(o.len[x]);if(v!=null)len[x]=Math.min(300,Math.max(10,Math.round(v)))}
   const nc=num(o.napCount);
-  return{date:k,wake:num(o.wake),naps,feeds,ww,len,napCount:nc==null?null:Math.min(8,Math.max(0,Math.round(nc)))}}
-function getDay(k){return days[k]?cleanD(days[k],k):{date:k,wake:null,naps:[],feeds:[],ww:{},len:{},napCount:null}}
+  const note=typeof o.note==='string'?o.note.slice(0,2000):'';
+  return{date:k,wake:num(o.wake),naps,feeds,ww,len,note,napCount:nc==null?null:Math.min(8,Math.max(0,Math.round(nc)))}}
+function getDay(k){return days[k]?cleanD(days[k],k):{date:k,wake:null,naps:[],feeds:[],ww:{},len:{},note:'',napCount:null}}
 function setStatus(s){status=s;$('status').textContent=s}
 
 function loadLocal(){try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(o){S=cleanS(o.S);const d=o.days||{};for(const k in d)if(/^\d{4}-\d\d-\d\d$/.test(k))days[k]=cleanD(d[k],k)}}catch(e){}}
@@ -216,10 +239,10 @@ function defWin(i,last){return Math.max(10,S.ww+(last?S.extra:(S.adj[i]||0)))}
 function win(d,i,last){const k=last?'bed':String(i);return d.ww&&d.ww[k]!=null?d.ww[k]:defWin(i,last)}
 function build(d,isT,now,n,cat,f,ov){
   const wake=d.wake??S.wake;let c=wake,first=true;const naps=[];
-  for(let i=0;i<n;i++){const L=d.naps[i],from=c,ln=ov&&ov.i===i?ov.len:(i===cat&&d.len[String(i)]==null)?S.catnap:napLen(d,i);let s,e,st,over=false,pl;
+  for(let i=0;i<n;i++){const L=d.naps[i],from=c,ln=ov&&ov.len[i]!=null?ov.len[i]:(i===cat&&d.len[String(i)]==null)?S.catnap:napLen(d,i);let s,e,st,over=false,pl;
     if(L){s=L.s;pl=s;if(L.e!=null){e=L.e;st='done'}else{e=isT?Math.max(s+ln,now):s+ln;st='now'}}
     else{const w=d.ww[String(i)]!=null?d.ww[String(i)]:Math.max(10,Math.round(defWin(i,false)*f));pl=c+w;s=pl;if(isT&&first&&s<now){over=true;s=Math.ceil(now)}first=false;e=s+ln;st='plan'}
-    naps.push({i,s,e,st,over,plan:pl,from,awake:s-from,custom:d.ww[String(i)]!=null,lenCustom:d.len[String(i)]!=null,len:ln,auto:i===cat,trimmed:!!(ov&&ov.i===i)});c=e}
+    naps.push({i,s,e,st,over,plan:pl,from,awake:s-from,custom:d.ww[String(i)]!=null,lenCustom:d.len[String(i)]!=null,len:ln,auto:i===cat,trimmed:!!(ov&&ov.why[i]==='trim'),sleepAdj:!!(ov&&ov.why[i]==='sleep')});c=e}
   const bed=c+(d.ww.bed!=null?d.ww.bed:Math.max(10,Math.round(defWin(0,true)*f)));
   const bedOver=isT&&first&&!naps.some(x=>x.st==='now')&&bed<now;
   return{wake,wakeDone:d.wake!=null,naps,bed,bedFrom:c,bedOver,bedCustom:d.ww.bed!=null,f}}
@@ -229,17 +252,32 @@ function build(d,isT,now,n,cat,f,ov){
    Windows and nap lengths changed by hand are never touched. */
 function solve(d,isT,now,n,cat,target,ov){const a=build(d,isT,now,n,cat,1,ov),b=build(d,isT,now,n,cat,1.5,ov),sl=(b.bed-a.bed)/0.5;
   if(sl<=0)return{fu:1,p:a};const fu=1+(target-a.bed)/sl,f=Math.min(1.2,Math.max(0.8,fu));return{fu,p:build(d,isT,now,n,cat,f,ov)}}
+/* Day sleep target: change the lengths of unfinished naps (not ones set by hand) so the day's nap total hits the target.
+   Which nap(s) change is a setting: a chosen nap (falls back to all remaining if it's already done), the next, the last, or spread. */
+function sleepMap(d,isT,now,n,cat){const m={},why={};
+  if(!S.sleepOn)return{len:m,why};
+  const p=build(d,isT,now,n,cat,1,null);
+  const tot=p.naps.reduce((a,x)=>a+(x.st==='done'?x.e-x.s:x.len),0);let rem=S.daySleep-tot;
+  if(Math.abs(rem)<3)return{len:m,why};
+  const open=p.naps.filter(x=>x.st!=='done'&&d.len[String(x.i)]==null);if(!open.length)return{len:m,why};
+  let list;
+  if(/^\d$/.test(S.flex)){const x=open.find(x=>x.i===+S.flex);list=x?[x]:open}
+  else if(S.flex==='last')list=[open[open.length-1]];else if(S.flex==='next')list=[open[0]];else list=open;
+  for(let k=0;k<4&&list.length&&Math.abs(rem)>=1;k++){const share=rem/list.length,nx=[];
+    for(const x of list){const cur=m[x.i]??x.len,lo=x.st==='now'?Math.max(S.minNap,Math.ceil(now-x.s)):S.minNap,v=Math.min(S.maxNap,Math.max(lo,Math.round(cur+share)));
+      rem-=v-cur;if(v!==x.len){m[x.i]=v;why[x.i]='sleep'}if(v>lo&&v<S.maxNap)nx.push(x)}list=nx}
+  return{len:m,why}}
 function plan(d,isT,now,past){
   if(past)return build(d,isT,now,d.naps.length,-1,1);
   let n=Math.max(d.napCount??S.naps,d.naps.length),cat=-1;
-  let p=build(d,isT,now,n,-1,1);
+  let ov=sleepMap(d,isT,now,n,-1);
+  let p=build(d,isT,now,n,-1,1,ov);
   if(!S.fit)return p;
   const E=S.bedE,Lt=S.bedL;
-  if(p.bed<E){const r=solve(d,isT,now,n,-1,E);p=r.p;
-    if(r.fu>1.2&&d.napCount==null&&n<8){const r2=solve(d,isT,now,n+1,n,E);if(r2.fu>=0.75){p=r2.p;cat=n;n++}}}
-  if(p.bed>Lt){let ov=null;
-    for(let i=p.naps.length-1;i>=0;i--){const x=p.naps[i];if(x.st==='done')break;if(d.len[String(i)]==null){if(x.len>S.minNap)ov={i,len:Math.max(S.minNap,x.len-(p.bed-Lt))};break}}
-    if(ov)p=build(d,isT,now,n,cat,p.f,ov);
+  if(p.bed<E){const r=solve(d,isT,now,n,-1,E,ov);p=r.p;
+    if(r.fu>1.2&&d.napCount==null&&n<8){const ov2=sleepMap(d,isT,now,n+1,n),r2=solve(d,isT,now,n+1,n,E,ov2);if(r2.fu>=0.75){p=r2.p;cat=n;n++;ov=ov2}}}
+  if(p.bed>Lt){
+    for(let i=p.naps.length-1;i>=0;i--){const x=p.naps[i];if(x.st==='done')break;if(d.len[String(i)]==null){if(x.len>S.minNap){ov={len:{...ov.len,[i]:Math.max(S.minNap,x.len-(p.bed-Lt))},why:{...ov.why,[i]:'trim'}};p=build(d,isT,now,n,cat,p.f,ov)}break}}
     if(p.bed>Lt)p=solve(d,isT,now,n,cat,Lt,ov).p}
   return p}
 function feedPlan(d,p,past){if(past)return[];const pl=[];
@@ -261,6 +299,8 @@ function render(){
   hero(d,p,fp,isT,now);acts(d,p,isT);
   $('setup').hidden=S.setup;
   timeline(d,p,fp,isT,now,past);settingsVals();
+  {const nt=$('note');if(document.activeElement!==nt)nt.value=d.note||'';$('notetitle').textContent=isT?'Notes for today':'Notes for '+$('dlab').textContent}
+  history(T);
   $('status').textContent=status}
 
 function hero(d,p,fp,isT,now){let k='',b='',s='',f='',bar=null,adjH='',adjK='',adjCur=0;
@@ -277,6 +317,8 @@ function hero(d,p,fp,isT,now){let k='',b='',s='',f='',bar=null,adjH='',adjK='',a
       const nf=fp.find(x=>x.t>=now-30);if(nf)f=`Feed around ${fmt(nf.t)}, ${nf.lbl}`;
       const key=nx?String(nx.i):'bed',w=pl-from,cu=nx?nx.custom:p.bedCustom;
       adjH=`<span>This wake window: <b>${dur(w)}</b>${cu?' (changed for today)':''}</span><button type="button" data-w="-5" aria-label="5 minutes shorter">−5m</button><button type="button" data-w="5" aria-label="5 minutes longer">+5m</button>${cu?'<button type="button" data-w="0">Reset</button>':''}`;adjK=key;adjCur=w}}
+  {const sl=$('sleepline');if(isT){const done=p.naps.reduce((a,x)=>a+(x.st==='done'?x.e-x.s:x.st==='now'?Math.max(0,now-x.s):0),0),pl=p.naps.reduce((a,x)=>a+(x.st==='done'?x.e-x.s:x.len),0);
+    sl.textContent=`Day sleep: ${dur(done)} so far · ${dur(pl)} planned${S.sleepOn?' (target '+dur(S.daySleep)+')':''}`;sl.hidden=false}else sl.hidden=true}
   $('kick').textContent=k;$('big').textContent=b;$('sub').textContent=s;$('feedline').textContent=f;$('feedline').hidden=!f;
   const A=$('adj');A.innerHTML=adjH;A.hidden=!adjH;A.dataset.k=adjK;A.dataset.cur=adjCur;$('meter').hidden=bar==null;if(bar!=null)$('fill').style.width=Math.min(100,Math.max(0,bar*100))+'%'}
 
@@ -294,16 +336,22 @@ function timeline(d,p,fp,isT,now,past){const R=[];
     if(n.st==='now')sm=`Asleep since ${fmt(n.s)} · ${dur(now-n.s)} so far`;
     else if(n.over)sm=`Window ended at ${fmt(n.plan)}. Put down when ready`;
     else sm=`${fmt(n.s)}–${fmt(n.e)} · ${dur(n.e-n.s)}`;
-    R.push({t:n.s,c:'nap',st:n.st,a:'nap:'+n.i,b:n.auto?'Catnap':'Nap '+(n.i+1),sm:(n.auto&&n.st==='plan'?'Added to reach bedtime · ':'')+(n.trimmed&&n.st!=='done'?'Shortened to make bedtime · ':'')+sm+` · after ${dur(n.awake)} awake`+((n.custom||n.lenCustom)&&n.st!=='done'?' (changed for today)':'')})});
+    R.push({t:n.s,c:'nap',st:n.st,a:'nap:'+n.i,b:n.auto?'Catnap':'Nap '+(n.i+1),sm:(n.auto&&n.st==='plan'?'Added to reach bedtime · ':'')+(n.trimmed&&n.st!=='done'?'Shortened to make bedtime · ':'')+(n.sleepAdj&&!n.trimmed&&n.st!=='done'?'Length set for day sleep · ':'')+sm+` · after ${dur(n.awake)} awake`+((n.custom||n.lenCustom)&&n.st!=='done'?' (changed for today)':'')})});
   if(!past)R.push({t:p.bed,c:'bed',st:'plan',a:'bed',b:'Bedtime',sm:`After ${dur(p.bed-p.bedFrom)} awake (last window${p.bedCustom?', changed for today':''})${S.fit&&(p.bed<S.bedE-5||p.bed>S.bedL+5)?` · aiming for ${fmt(S.bedE)}–${fmt(S.bedL)}`:''}`});
   R.sort((x,y)=>x.t-y.t);
   const tag={done:'Done',now:'Now',plan:'Planned'};
   const tools=past?'':`<div class="addrow"><button type="button" data-a="addnap">+ Add a nap today</button>${d.napCount!=null?'<button type="button" data-a="autonaps">Back to usual naps</button>':''}</div>`;
   $('tl').innerHTML=(R.length?R.map(r=>`<button type="button" class="row c-${r.c} s-${r.st}" data-a="${r.a}"${r.a?'':' disabled'}><span class="tm">${fmt(r.t)}</span><span class="dot"></span><span class="tx"><b>${r.b}</b>${r.sm?`<small>${r.sm}</small>`:''}</span><span class="tag">${tag[r.st]}</span></button>`).join(''):'<p class="empty">Nothing logged this day.</p>')+tools}
 
-const SF=['ww','naps','napLen','feedLead','catnap','minNap'];
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
+function history(T){const ks=Object.keys(days).filter(k=>k<=T).sort().reverse().filter(k=>{const d=getDay(k);return d.naps.length||d.feeds.length||d.wake!=null||d.note}).slice(0,21);
+  $('hist').innerHTML=ks.length?ks.map(k=>{const d=getDay(k),sl=d.naps.reduce((a,n)=>a+(n.e!=null?n.e-n.s:0),0),lab=k===T?'Today':new Date(k+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+    return `<button type="button" class="hr${k===view?' on':''}" data-k="${k}"><b>${lab} · ${d.naps.length} nap${d.naps.length===1?'':'s'}</b><span class="hs">${dur(sl)}</span>${d.note?`<small>${esc(d.note)}</small>`:''}</button>`}).join(''):'<p class="empty">Days you log will show here.</p>'}
+const SF=['ww','naps','napLen','feedLead','catnap','minNap','daySleep','maxNap'];
 function settingsVals(){for(const k of SF){const el=$('s_'+k);if(document.activeElement!==el)el.value=S[k]}
-  const w=$('s_wake');if(document.activeElement!==w)w.value=toHM(S.wake);$('s_feedOn').checked=S.feedOn;$('s_fit').checked=S.fit;$('s_catnap').disabled=$('s_minNap').disabled=!S.fit;for(const k of['bedE','bedL']){const bt=$('s_'+k);if(document.activeElement!==bt)bt.value=toHM(S[k])}{const fw=$('s_feedWake');if(document.activeElement!==fw)fw.value=S.feedWake;const fa=$('s_feedAfter');if(document.activeElement!==fa)fa.value=S.feedAfter;fa.disabled=S.feedWake==='off'}$('s_feedLead').disabled=!S.feedOn;
+  const w=$('s_wake');if(document.activeElement!==w)w.value=toHM(S.wake);$('s_feedOn').checked=S.feedOn;$('s_sleepOn').checked=S.sleepOn;$('s_daySleep').disabled=$('s_flex').disabled=!S.sleepOn;$('h_ds').textContent=dur(S.daySleep);
+  {const fx=$('s_flex');const want=[...Array(Math.max(1,S.naps)).keys()].map(i=>[String(i),'Nap '+(i+1)]).concat([['next','The next nap'],['last','The last nap'],['spread','Spread across remaining naps']]);
+   const sig=want.map(x=>x[0]).join();if(fx.dataset.sig!==sig){fx.innerHTML=want.map(([v,l])=>`<option value="${v}">${l}</option>`).join('');fx.dataset.sig=sig}if(document.activeElement!==fx)fx.value=want.some(x=>x[0]===S.flex)?S.flex:'spread'}$('s_fit').checked=S.fit;$('s_catnap').disabled=$('s_minNap').disabled=!S.fit;for(const k of['bedE','bedL']){const bt=$('s_'+k);if(document.activeElement!==bt)bt.value=toHM(S[k])}{const fw=$('s_feedWake');if(document.activeElement!==fw)fw.value=S.feedWake;const fa=$('s_feedAfter');if(document.activeElement!==fa)fa.value=S.feedAfter;fa.disabled=S.feedWake==='off'}$('s_feedLead').disabled=!S.feedOn;
   $('h_ww').textContent=dur(S.ww);$('h_nap').textContent=dur(S.napLen);
   const ord=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
   const rows=[];for(let i=0;i<S.naps;i++)rows.push({k:String(i),l:`${ord(i+1)} window`,sub:i===0?'Wake-up → nap 1':`Nap ${i} → nap ${i+1}`,o:S.adj[i]||0});
@@ -363,7 +411,7 @@ $('sh').addEventListener('click',e=>{if(e.target===$('sh'))closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)closeSheet()});
 
 $('sets').addEventListener('change',e=>{const id=e.target.id||'';if(!id.startsWith('s_'))return;const k=id.slice(2);
-  if(k==='wake'||k==='bedE'||k==='bedL'){const v=fromHM(e.target.value);if(v!=null)S[k]=v}else if(k==='fit')S.fit=e.target.checked;else if(k==='feedOn')S.feedOn=e.target.checked;else if(k==='feedWake')S.feedWake=e.target.value;else{const v=num(e.target.value);if(v!=null)S[k]=v}
+  if(k==='wake'||k==='bedE'||k==='bedL'){const v=fromHM(e.target.value);if(v!=null)S[k]=v}else if(k==='fit')S.fit=e.target.checked;else if(k==='sleepOn')S.sleepOn=e.target.checked;else if(k==='flex')S.flex=e.target.value;else if(k==='feedOn')S.feedOn=e.target.checked;else if(k==='feedWake')S.feedWake=e.target.value;else{const v=num(e.target.value);if(v!=null)S[k]=v}
   S=cleanS({...S,setup:true});saveS();render()});
 
 $('chips').innerHTML=[45,60,75,90,120,150,180].map(m=>`<button type="button" data-m="${m}">${dur(m)}</button>`).join('');
@@ -377,6 +425,10 @@ $('adj').addEventListener('click',e=>{const b=e.target.closest('[data-w]');if(!b
 $('nlens').addEventListener('click',e=>{const b=e.target.closest('[data-n]');if(!b)return;const k=+b.dataset.n;S.nadj=S.nadj.slice();S.nadj[k]=(S.nadj[k]||0)+(+b.dataset.d);S=cleanS({...S,setup:true});saveS();render()});
 $('wins').addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b)return;const k=b.dataset.o,dl=+b.dataset.d;
   if(k==='bed')S.extra+=dl;else{S.adj=S.adj.slice();S.adj[+k]=(S.adj[+k]||0)+dl}S=cleanS({...S,setup:true});saveS();render()});
+let noteT=null;
+$('note').addEventListener('input',()=>{clearTimeout(noteT);const k=view,v=$('note').value;noteT=setTimeout(()=>{const d=getDay(k);d.note=v.slice(0,2000);saveDay(d);history(ymd(new Date()))},500)});
+$('note').addEventListener('blur',()=>{if(noteT){clearTimeout(noteT);noteT=null;const d=getDay(view);d.note=$('note').value.slice(0,2000);saveDay(d);history(ymd(new Date()))}});
+$('hist').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;view=b.dataset.k;render();scrollTo({top:0})});
 $('prev').addEventListener('click',()=>{view=shift(view,-1);render()});
 $('nextd').addEventListener('click',()=>{const T=ymd(new Date());if(view<T){view=shift(view,1);render()}});
 setInterval(()=>{if(!cur)render()},30000);
